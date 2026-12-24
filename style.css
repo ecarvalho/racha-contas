@@ -23,7 +23,8 @@ main {
   padding: calc(16px + env(safe-area-inset-top)) 16px calc(80px + env(safe-area-inset-bottom));
 }
 header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 8px 0 18px; }
-h1 { font-size: 28px; line-height: 1.15; margin: 0; }
+h1 { display: flex; align-items: center; gap: 10px; font-size: 28px; line-height: 1.15; margin: 0; }
+h1 img { flex-shrink: 0; }
 h2 { font-size: 18px; margin: 0 0 12px; overflow-wrap: anywhere; }
 h2:focus { outline: none; }
 .sub { color: var(--muted); margin: 4px 0 0; font-size: 14px; overflow-wrap: anywhere; }

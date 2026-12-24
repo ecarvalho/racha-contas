@@ -1,5 +1,5 @@
 // Suba este número a CADA publicação; sem isso os celulares continuam na versão antiga.
-const VERSION = 2;
+const VERSION = 3;
 
 // O prefixo importa: todos os sites em usuario.github.io dividem o mesmo armazenamento.
 const PREFIX = 'racha-contas-';
@@ -7,7 +7,7 @@ const CACHE = `${PREFIX}v${VERSION}`;
 const SDK = 'https://www.gstatic.com/firebasejs/13.5.1/';
 const FILES = [
   './', 'style.css', 'app.js', 'data.js', 'logic.js', 'firebase-config.js', 'manifest.webmanifest',
-  'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png',
+  'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png',
   `${SDK}firebase-app.js`, `${SDK}firebase-auth.js`, `${SDK}firebase-firestore.js`,
 ].map(f => new URL(f, self.registration.scope).href);
 
