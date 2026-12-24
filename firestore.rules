@@ -52,7 +52,10 @@ service cloud.firestore {
         && validEmails(request.resource.data.members)
         && me() in request.resource.data.members;
 
-      // Excluir grupo: fora desta versão, então negado.
+      // Só quem criou exclui, e enquanto ainda for membro.
+      allow delete: if signedIn()
+        && me() in resource.data.members
+        && me() == resource.data.createdBy;
 
       match /expenses/{expenseId} {
         function isMember() {

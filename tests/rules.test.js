@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
 import {
   doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs, addDoc, query, where, orderBy,
-  serverTimestamp, arrayUnion, arrayRemove,
+  serverTimestamp, arrayUnion, arrayRemove, writeBatch,
 } from 'firebase/firestore';
 
 const [ANA, BIA, EVA] = ['ana@gmail.com', 'bia@gmail.com', 'eva@gmail.com'];
@@ -116,7 +116,35 @@ test('adicionar e remover pessoa; não a si mesmo; não mudar o resto', async ()
   await assertFails(updateDoc(g(db), { members: arrayRemove(ANA) }));
   await assertFails(updateDoc(g(db), { members: arrayUnion('sem-arroba') }));
   await assertFails(updateDoc(g(db), { createdBy: BIA }));
-  await assertFails(deleteDoc(g(db)));
+});
+
+test('excluir grupo: só quem criou, e enquanto for membro', async () => {
+  await assertFails(deleteDoc(g(as(BIA)))); // membro, mas não criou
+  await assertFails(deleteDoc(g(as(EVA))));
+  await assertFails(deleteDoc(g(env.unauthenticatedContext().firestore())));
+  await updateDoc(g(as(BIA)), { members: arrayRemove(ANA) });
+  await assertFails(deleteDoc(g(as(ANA)))); // criou, mas saiu do grupo
+  await updateDoc(g(as(BIA)), { members: arrayUnion(ANA) });
+  await assertSucceeds(deleteDoc(g(as(ANA))));
+});
+
+test('excluir grupo com 499 despesas num lote só; membro comum não consegue', async () => {
+  await env.withSecurityRulesDisabled(async c => {
+    const seed = writeBatch(c.firestore());
+    for (let i = 2; i <= 499; i++) seed.set(doc(c.firestore(), `groups/g1/expenses/e${i}`), expenseData());
+    await seed.commit();
+  });
+  const wipe = db => {
+    const batch = writeBatch(db);
+    for (let i = 1; i <= 499; i++) batch.delete(doc(db, `groups/g1/expenses/e${i}`));
+    return batch.delete(g(db)).commit();
+  };
+  await assertFails(wipe(as(BIA)));
+  await assertSucceeds(getDoc(doc(as(BIA), 'groups/g1/expenses/e1'))); // nada foi apagado
+  await assertSucceeds(wipe(as(ANA)));
+  await env.withSecurityRulesDisabled(async c => {
+    if ((await getDocs(exps(c.firestore()))).size) throw new Error('sobraram despesas');
+  });
 });
 
 test('membro removido perde as despesas', async () => {

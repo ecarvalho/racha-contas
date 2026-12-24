@@ -6,7 +6,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js';
 import {
   getFirestore, connectFirestoreEmulator, collection, doc, query, where, orderBy, onSnapshot,
-  addDoc, updateDoc, deleteDoc, serverTimestamp, arrayUnion, arrayRemove,
+  addDoc, updateDoc, deleteDoc, getDocsFromServer, writeBatch, serverTimestamp, arrayUnion, arrayRemove,
 } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js';
 import { firebaseConfig } from './firebase-config.js';
 import { normalizeEmail } from './logic.js';
@@ -88,6 +88,20 @@ export const addMember = (groupId, email) =>
   updateDoc(doc(db, 'groups', groupId), { members: arrayUnion(email) });
 export const removeMember = (groupId, email) =>
   updateDoc(doc(db, 'groups', groupId), { members: arrayRemove(email) });
+
+/**
+ * Exclui as despesas e o grupo. O grupo vai no último lote, porque sem ele as regras não
+ * deixam mais mexer nas despesas. Até 499 despesas é um lote só: ou apaga tudo, ou nada.
+ */
+export async function deleteGroup(groupId) {
+  const { docs } = await getDocsFromServer(expensesOf(groupId));
+  const refs = [...docs.map(d => d.ref), doc(db, 'groups', groupId)];
+  for (let i = 0; i < refs.length; i += 500) {
+    const batch = writeBatch(db);
+    refs.slice(i, i + 500).forEach(ref => batch.delete(ref));
+    await batch.commit();
+  }
+}
 
 export const addExpense = (groupId, expense, me) =>
   addDoc(expensesOf(groupId), { ...expense, createdBy: me, createdAt: serverTimestamp() });

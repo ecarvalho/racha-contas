@@ -107,7 +107,8 @@ function watchCurrent() {
   // regras negariam a leitura das despesas.
   const id = group && !group.pending ? group.id : null;
   // Uma edição pendente (adicionar pessoa) não derruba a escuta que já existe.
-  if (id === watchedId || (group && group.id === watchedId)) return;
+  // Depois de uma falha, só o botão "Tentar de novo" ou trocar de grupo recomeça.
+  if (expensesFailed || id === watchedId || (group && group.id === watchedId)) return;
   stopExpenses();
   stopExpenses = () => {};
   watchedId = id;
@@ -121,6 +122,8 @@ function watchCurrent() {
     expensesFailed = true;
     watchedId = null;
     render();
+    // Acesso negado costuma ser grupo excluído: confere a lista de grupos no servidor.
+    if (err.code === 'permission-denied') startGroups();
   });
 }
 
@@ -139,6 +142,7 @@ function render() {
   renderMembers();
   renderExpenseForm();
   renderExpenses();
+  $('delete-card').hidden = group.createdBy !== me;
 }
 
 function renderGroups() {
@@ -341,6 +345,17 @@ async function removeMember(button, email) {
     if (await run(button, () => data.removeMember(id, email))) toast(`${email} saiu do grupo.`);
 }
 
+$('delete-group').onclick = async e => {
+  const button = e.currentTarget, { id, name } = group;
+  if (!expenses) return toast('Espere as despesas carregarem e tente de novo.');
+  const n = expenses.length;
+  const lost = n === 0 ? 'O grupo não tem despesas.'
+    : `${n === 1 ? 'A única despesa será apagada' : `As ${n} despesas serão apagadas`} junto.`;
+  const debts = L.settlements(L.balances(group.members, expenses)).length ? ' Ainda há dívidas em aberto neste grupo.' : '';
+  if (await ask(`Excluir “${name}”?`, `${lost}${debts} O grupo some para todos os membros e não dá pra desfazer.`, 'Excluir grupo'))
+    if (await run(button, () => data.deleteGroup(id))) toast(`Grupo “${name}” excluído.`);
+};
+
 async function removeExpense(button, e) {
   const { id } = group;
   if (await ask('Excluir despesa?', `“${e.desc}”, de ${L.formatCents(e.amountCents)}, some para todo o grupo e os saldos são recalculados.`, 'Excluir'))
@@ -431,7 +446,12 @@ function onUser(email) {
   if ($('confirm').open) $('confirm').close('no');
   if (!email) return;
   stopCanCreate = data.watchCanCreate(email, yes => { canCreate = yes; renderGroups(); });
-  stopGroups = data.watchGroups(email, list => {
+  startGroups();
+}
+
+function startGroups() {
+  stopGroups();
+  stopGroups = data.watchGroups(me, list => {
     $('loading').hidden = true;
     $('home').hidden = false;
     onGroups(list);

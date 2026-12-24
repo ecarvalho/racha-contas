@@ -19,7 +19,7 @@ Tudo em <https://console.firebase.google.com>. Os nomes dos menus podem mudar um
 1. **Adicionar projeto** → dê um nome. Google Analytics não é necessário. Fique no plano **Spark**; não precisa de cartão.
 2. **Authentication** → Começar → **Sign-in method** → **Google** → ativar, escolher o e-mail de suporte e salvar. Não ative outros provedores.
 3. **Firestore Database** → Criar banco de dados → **modo de produção**. Escolha a região com calma (ex.: `southamerica-east1`, São Paulo): ela não pode ser trocada depois.
-4. **Quem pode criar grupos:** Firestore Database → aba **Dados** → **Iniciar coleção** → ID da coleção `criadores`. Crie um documento para cada pessoa autorizada: em **ID do documento**, o e-mail Google dela, **todo em minúsculas**; adicione um campo qualquer, como `nome`. Comece pelo seu.
+4. **Quem pode criar grupos:** Firestore Database → aba **Dados** → **Iniciar coleção** → ID da coleção `criadores`. Ela fica na raiz do banco, ao lado de `groups`, nunca dentro de um grupo. Crie um documento para cada pessoa autorizada: em **ID do documento**, o e-mail Google dela, **todo em minúsculas**; adicione um campo qualquer, como `nome`. Comece pelo seu.
 5. **Regras:** Firestore Database → aba **Regras** → apague o que estiver lá, cole todo o conteúdo de `firestore.rules` → **Publicar**.
 6. **Configurações do projeto** (engrenagem) → Seus apps → ícone **Web** `</>` → registre o app, sem Firebase Hosting. Copie os valores do `firebaseConfig` para `firebase-config.js`.
 7. **Domínios autorizados:** Authentication → **Settings** → **Authorized domains** → adicione `ecarvalho.github.io` (sem `https://` e sem `/racha-contas`) e o seu domínio próprio, se houver. Sem isso o login falha em produção. Para testar o login real no computador, `localhost` também precisa estar na lista.
@@ -59,7 +59,7 @@ Os e-mails ficam só no seu Firestore, nunca neste repositório. Se a coleção 
 ## Bom saber
 
 - O e-mail do membro precisa ser igual ao da conta Google. `joao.silva@gmail.com` e `joaosilva@gmail.com` caem na mesma caixa, mas para o app são pessoas diferentes.
-- Todo membro pode adicionar e remover pessoas e excluir despesas; não há administrador.
+- Todo membro pode adicionar e remover pessoas e excluir despesas. Só quem criou o grupo pode excluí-lo, e isso apaga as despesas para todos, sem volta.
 - As regras conferem acesso e formato, mas não conseguem somar as partes de uma despesa. Essa soma é garantida pelo app.
 - Sem internet o app abre, mas não grava nada.
 - Cotas do Spark: o uso de poucos grupos fica muito abaixo do limite diário. Cloud Functions e Storage não são usados.
