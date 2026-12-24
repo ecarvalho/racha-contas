@@ -1,0 +1,128 @@
+// Roda contra o emulador do Firestore: npm run test:rules (ver README).
+import test, { before, after, beforeEach } from 'node:test';
+import { readFileSync } from 'node:fs';
+import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
+import {
+  doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs, addDoc, query, where, orderBy,
+  serverTimestamp, arrayUnion, arrayRemove,
+} from 'firebase/firestore';
+
+const [ANA, BIA, EVA] = ['ana@gmail.com', 'bia@gmail.com', 'eva@gmail.com'];
+let env;
+const as = (email, verified = true) =>
+  env.authenticatedContext(email, { email, email_verified: verified }).firestore();
+const groupData = extra => ({ name: 'Apê', members: [ANA, BIA], createdBy: ANA, createdAt: serverTimestamp(), ...extra });
+const expenseData = extra => ({
+  desc: 'Mercado', amountCents: 1000, payer: ANA, participants: [ANA, BIA],
+  sharesCents: { [ANA]: 500, [BIA]: 500 }, splitMode: 'equal', date: '2026-01-02',
+  createdBy: ANA, createdAt: serverTimestamp(), ...extra,
+});
+const g = db => doc(db, 'groups/g1');
+const exps = db => collection(db, 'groups/g1/expenses');
+const mine = (db, email) => query(collection(db, 'groups'), where('members', 'array-contains', email));
+
+before(async () => {
+  env = await initializeTestEnvironment({
+    projectId: 'demo-racha-contas', firestore: { rules: readFileSync('firestore.rules', 'utf8') },
+  });
+});
+after(() => env.cleanup());
+beforeEach(async () => {
+  await env.clearFirestore();
+  await env.withSecurityRulesDisabled(async c => {
+    await setDoc(g(c.firestore()), groupData());
+    await setDoc(doc(c.firestore(), 'groups/g1/expenses/e1'), expenseData());
+  });
+});
+
+test('sem login: nada', async () => {
+  const db = env.unauthenticatedContext().firestore();
+  await assertFails(getDoc(g(db)));
+  await assertFails(getDocs(exps(db)));
+  await assertFails(getDocs(collection(db, 'groups')));
+  await assertFails(addDoc(collection(db, 'groups'), groupData()));
+  await assertFails(addDoc(exps(db), expenseData()));
+});
+
+test('e-mail não verificado: nada', async () => {
+  await assertFails(getDoc(g(as(ANA, false))));
+  await assertFails(addDoc(exps(as(ANA, false)), expenseData()));
+});
+
+test('membro lê grupo, despesas e a consulta dos seus grupos', async () => {
+  const db = as(BIA);
+  await assertSucceeds(getDoc(g(db)));
+  await assertSucceeds(getDocs(query(exps(db), orderBy('date', 'desc'))));
+  const snap = await assertSucceeds(getDocs(mine(db, BIA)));
+  if (snap.size !== 1) throw new Error('esperava 1 grupo');
+});
+
+test('e-mail do login com maiúsculas é a mesma pessoa', async () => {
+  await assertSucceeds(getDoc(g(as('Ana@Gmail.com'))));
+  await assertSucceeds(getDocs(mine(as('Ana@Gmail.com'), ANA)));
+});
+
+test('quem é de fora não acessa nada, mesmo sabendo o ID', async () => {
+  const db = as(EVA);
+  await assertFails(getDoc(g(db)));
+  await assertFails(getDocs(exps(db)));
+  await assertFails(getDoc(doc(db, 'groups/g1/expenses/e1')));
+  await assertFails(addDoc(exps(db), expenseData({ createdBy: EVA })));
+  await assertFails(deleteDoc(doc(db, 'groups/g1/expenses/e1')));
+  await assertFails(updateDoc(g(db), { members: arrayUnion(EVA) }));
+  await assertFails(getDocs(collection(db, 'groups')));
+  await assertFails(getDocs(mine(db, ANA)));
+});
+
+test('criar grupo exige estar nele e dados válidos', async () => {
+  const col = collection(as(ANA), 'groups');
+  await assertSucceeds(addDoc(col, groupData({ members: [ANA] })));
+  await assertFails(addDoc(col, groupData({ members: [BIA] })));
+  await assertFails(addDoc(col, groupData({ createdBy: BIA })));
+  await assertFails(addDoc(col, groupData({ name: '' })));
+  await assertFails(addDoc(col, groupData({ members: [ANA, 5] })));
+  await assertFails(addDoc(col, groupData({ members: [ANA, 'BIA@gmail.com'] })));
+  await assertFails(addDoc(col, groupData({ members: ANA })));
+  await assertFails(addDoc(col, groupData({ admin: true })));
+});
+
+test('adicionar e remover pessoa; não a si mesmo; não mudar o resto', async () => {
+  const db = as(ANA);
+  await assertSucceeds(updateDoc(g(db), { members: arrayUnion(EVA) }));
+  await assertSucceeds(getDoc(g(as(EVA))));
+  await assertSucceeds(updateDoc(g(db), { members: arrayRemove(EVA) }));
+  await assertFails(getDoc(g(as(EVA))));
+  await assertFails(updateDoc(g(db), { members: arrayRemove(ANA) }));
+  await assertFails(updateDoc(g(db), { members: arrayUnion('sem-arroba') }));
+  await assertFails(updateDoc(g(db), { createdBy: BIA }));
+  await assertFails(deleteDoc(g(db)));
+});
+
+test('membro removido perde as despesas', async () => {
+  await updateDoc(g(as(ANA)), { members: arrayRemove(BIA) });
+  await assertFails(getDocs(exps(as(BIA))));
+});
+
+test('lançar e excluir despesa', async () => {
+  const db = as(BIA);
+  await assertSucceeds(addDoc(exps(db), expenseData({ createdBy: BIA })));
+  await assertSucceeds(addDoc(exps(db), expenseData({ createdBy: BIA, sharesCents: null })));
+  // acerto de quem já saiu do grupo
+  await assertSucceeds(addDoc(exps(db), expenseData({ createdBy: BIA, payer: EVA, participants: [ANA], sharesCents: { [ANA]: 1000 } })));
+  await assertSucceeds(deleteDoc(doc(db, 'groups/g1/expenses/e1')));
+});
+
+test('despesa inválida é recusada', async () => {
+  const bad = [
+    { amountCents: 0 }, { amountCents: -5 }, { amountCents: 10.5 }, { amountCents: '10' },
+    { payer: 'x' }, { payer: 5 }, { participants: [] }, { participants: 'x' },
+    { sharesCents: { [ANA]: 1000 } }, { sharesCents: { [ANA]: 1, [BIA]: 1, [EVA]: 1 } },
+    { splitMode: 'outro' }, { date: '02/01/2026' }, { desc: '' }, { createdBy: BIA }, { extra: 1 },
+    { createdAt: new Date(0) },
+  ];
+  await Promise.all(bad.map(x => assertFails(addDoc(exps(as(ANA)), expenseData(x)))));
+});
+
+test('despesa não pode ser editada', async () => {
+  await assertFails(updateDoc(doc(as(ANA), 'groups/g1/expenses/e1'), { amountCents: 1 }));
+});

@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#FAF3EC" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#221A15" media="(prefers-color-scheme: dark)">
+<meta name="description" content="Divida contas entre grupos de pessoas e veja quem deve pra quem.">
+<title>Racha Contas</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<main>
+  <header>
+    <div><h1>🏠 Racha Contas</h1><p class="sub" id="who"></p></div>
+    <button class="ghost" id="logout" type="button" hidden>Sair</button>
+  </header>
+
+  <p class="notice" id="offline" role="status" hidden>Sem internet. Dá pra olhar o que já carregou, mas não pra lançar nada.</p>
+  <p class="notice" id="update" role="status" hidden>Tem versão nova do app. <button class="ghost" id="update-now" type="button">Atualizar</button></p>
+
+  <section class="card" id="loading"><p class="empty">Carregando…</p></section>
+
+  <section class="card" id="setup" hidden>
+    <h2>Falta configurar o Firebase</h2>
+    <p>Cole o <code>firebaseConfig</code> do seu projeto no arquivo <code>firebase-config.js</code>. O passo a passo está no README.</p>
+  </section>
+
+  <section class="card" id="login-card" hidden>
+    <h2>Entrar</h2>
+    <p class="muted">Use a conta Google do e-mail que foi adicionado ao grupo.</p>
+    <button class="google" id="login" type="button">Entrar com Google</button>
+    <p class="error" id="login-error" role="alert"></p>
+  </section>
+
+  <div id="home" hidden>
+    <section class="card">
+      <h2>Meus grupos</h2>
+      <div id="groups"></div>
+      <form id="group-form" novalidate>
+        <label for="group-name">Novo grupo</label>
+        <input id="group-name" maxlength="60" autocomplete="off" enterkeyhint="done" placeholder="Ex.: Apartamento, Viagem, Churrasco" aria-describedby="group-error">
+        <p class="error" id="group-error" role="alert"></p>
+        <button class="primary" type="submit">Criar grupo</button>
+      </form>
+    </section>
+
+    <div id="detail" hidden>
+      <section class="card" id="balances-card">
+        <h2 id="balances-title" tabindex="-1"></h2>
+        <div id="balances"></div>
+      </section>
+
+      <section class="card">
+        <h2>Pessoas do grupo</h2>
+        <div id="members"></div>
+        <form id="member-form" novalidate>
+          <label for="member-email">Adicionar pelo e-mail Google</label>
+          <input id="member-email" type="email" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="pessoa@gmail.com" aria-describedby="member-error member-help">
+          <p class="error" id="member-error" role="alert"></p>
+          <button class="primary" type="submit">Adicionar pessoa</button>
+        </form>
+        <p class="muted" id="member-help">Escreva o e-mail exatamente como aparece na conta Google dela. A pessoa vê o grupo assim que entrar com ele. Remover alguém não apaga as despesas antigas.</p>
+      </section>
+
+      <section class="card">
+        <h2>Nova despesa</h2>
+        <form id="expense-form" novalidate>
+          <label for="desc">Descrição</label>
+          <input id="desc" maxlength="200" autocomplete="off" enterkeyhint="next" placeholder="Ex.: mercado, luz, internet">
+          <div class="grid">
+            <div><label for="amount">Valor (R$)</label><input id="amount" inputmode="decimal" autocomplete="off" placeholder="0,00"></div>
+            <div><label for="date">Data</label><input id="date" type="date"></div>
+          </div>
+          <label for="payer">Quem pagou</label>
+          <select id="payer"></select>
+          <fieldset><legend>Dividir entre</legend><div class="chips" id="people"></div></fieldset>
+          <fieldset><legend>Como dividir</legend><div class="chips" id="modes">
+            <label class="chip"><input type="radio" name="mode" value="equal" checked><span>Igualmente</span></label>
+            <label class="chip"><input type="radio" name="mode" value="percent"><span>Porcentagem</span></label>
+            <label class="chip"><input type="radio" name="mode" value="exact"><span>Valor exato</span></label>
+          </div></fieldset>
+          <div id="split-inputs"></div>
+          <p class="muted" id="split-help" aria-live="polite"></p>
+          <p class="error" id="expense-error" role="alert"></p>
+          <button class="primary" type="submit">Adicionar despesa</button>
+        </form>
+      </section>
+
+      <section class="card">
+        <h2>Despesas</h2>
+        <div id="expenses"></div>
+      </section>
+    </div>
+  </div>
+</main>
+
+<dialog id="confirm" aria-labelledby="confirm-title" aria-describedby="confirm-text">
+  <form method="dialog">
+    <h2 id="confirm-title"></h2>
+    <p id="confirm-text"></p>
+    <div class="actions">
+      <button class="ghost" value="no" autofocus>Cancelar</button>
+      <button class="destroy" value="yes" id="confirm-yes"></button>
+    </div>
+  </form>
+</dialog>
+<div id="toast" role="status"></div>
+<noscript>O Racha Contas precisa de JavaScript.</noscript>
+</body>
+</html>

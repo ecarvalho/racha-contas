@@ -1,0 +1,10 @@
+{
+  "name": "racha-contas",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/logic.test.js",
+    "test:rules": "firebase emulators:exec --only firestore --project demo-racha-contas \"node --test tests/rules.test.js\"",
+    "emuladores": "firebase emulators:start --only auth,firestore --project demo-racha-contas"
+  }
+}

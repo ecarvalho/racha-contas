@@ -1,0 +1,83 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Identidade = e-mail verificado do login, sempre em minúsculas.
+    function signedIn() {
+      return request.auth != null
+        && request.auth.token.email is string
+        && request.auth.token.email_verified == true;
+    }
+    function me() {
+      return request.auth.token.email.lower();
+    }
+
+    // Lista de 1 a 50 e-mails em minúsculas, sem repetição.
+    function validEmails(list) {
+      return list is list
+        && list.size() >= 1 && list.size() <= 50
+        && list.toSet().size() == list.size()
+        && list.join(' ').matches('[^\\sA-Z@]+@[^\\sA-Z@]+( [^\\sA-Z@]+@[^\\sA-Z@]+)*');
+    }
+
+    match /groups/{groupId} {
+      function validGroup(g) {
+        return g.keys().hasOnly(['name', 'members', 'createdBy', 'createdAt'])
+          && g.keys().hasAll(['name', 'members', 'createdBy', 'createdAt'])
+          && g.name is string && g.name.size() >= 1 && g.name.size() <= 60
+          && validEmails(g.members);
+      }
+
+      // Vale para abrir um grupo e para a consulta "array-contains meu e-mail".
+      allow read: if signedIn() && me() in resource.data.members;
+
+      allow create: if signedIn()
+        && validGroup(request.resource.data)
+        && me() in request.resource.data.members
+        && request.resource.data.createdBy == me()
+        && request.resource.data.createdAt == request.time;
+
+      // Só a lista de membros muda, e ninguém tira a si mesmo (evita grupo órfão).
+      allow update: if signedIn()
+        && me() in resource.data.members
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members'])
+        && validEmails(request.resource.data.members)
+        && me() in request.resource.data.members;
+
+      // Excluir grupo: fora desta versão, então negado.
+
+      match /expenses/{expenseId} {
+        function isMember() {
+          return signedIn()
+            && me() in get(/databases/$(database)/documents/groups/$(groupId)).data.members;
+        }
+
+        // Pagador e participantes podem não ser mais membros: o acerto de quem
+        // saiu do grupo continua possível.
+        function validExpense(e) {
+          return e.keys().hasOnly(['desc', 'amountCents', 'payer', 'participants', 'sharesCents', 'splitMode', 'date', 'createdBy', 'createdAt'])
+            && e.keys().hasAll(['desc', 'amountCents', 'payer', 'participants', 'sharesCents', 'splitMode', 'date', 'createdBy', 'createdAt'])
+            && e.desc is string && e.desc.size() >= 1 && e.desc.size() <= 200
+            && e.amountCents is int && e.amountCents > 0 && e.amountCents <= 10000000000
+            && validEmails([e.payer])
+            && validEmails(e.participants)
+            && (e.sharesCents == null
+                || (e.sharesCents is map
+                    && e.sharesCents.keys().hasOnly(e.participants)
+                    && e.sharesCents.keys().hasAll(e.participants)))
+            && e.splitMode in ['equal', 'percent', 'exact']
+            && e.date is string && e.date.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}');
+        }
+
+        allow read, delete: if isMember();
+        allow create: if isMember()
+          && validExpense(request.resource.data)
+          && request.resource.data.createdBy == me()
+          && request.resource.data.createdAt == request.time;
+
+        // Editar despesa: fora desta versão, então negado.
+      }
+    }
+  }
+}
