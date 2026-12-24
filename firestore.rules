@@ -21,6 +21,12 @@ service cloud.firestore {
         && list.join(' ').matches('[^\\sA-Z@]+@[^\\sA-Z@]+( [^\\sA-Z@]+@[^\\sA-Z@]+)*');
     }
 
+    // Quem pode criar grupos: um documento por pessoa, com o e-mail em minúsculas como ID.
+    // Só se edita pelo console. Cada um consulta apenas o próprio e-mail.
+    match /criadores/{email} {
+      allow get: if signedIn() && email == me();
+    }
+
     match /groups/{groupId} {
       function validGroup(g) {
         return g.keys().hasOnly(['name', 'members', 'createdBy', 'createdAt'])
@@ -33,6 +39,7 @@ service cloud.firestore {
       allow read: if signedIn() && me() in resource.data.members;
 
       allow create: if signedIn()
+        && exists(/databases/$(database)/documents/criadores/$(me()))
         && validGroup(request.resource.data)
         && me() in request.resource.data.members
         && request.resource.data.createdBy == me()

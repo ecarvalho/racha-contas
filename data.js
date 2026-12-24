@@ -41,6 +41,16 @@ export function login() {
 }
 export const logout = () => signOut(auth);
 
+/**
+ * cb(true | false): se o e-mail está na lista de quem cria grupos. Se a consulta for negada
+ * (regras sem a lista), devolve true: quem decide de fato são as regras ao gravar.
+ */
+export function watchCanCreate(email, cb) {
+  return onSnapshot(doc(db, 'criadores', email), { includeMetadataChanges: true }, snap => {
+    if (!snap.metadata.fromCache) cb(snap.exists());
+  }, () => cb(true));
+}
+
 const expensesOf = groupId => collection(db, 'groups', groupId, 'expenses');
 
 /**

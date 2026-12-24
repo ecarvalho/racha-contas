@@ -30,6 +30,7 @@ after(() => env.cleanup());
 beforeEach(async () => {
   await env.clearFirestore();
   await env.withSecurityRulesDisabled(async c => {
+    await setDoc(doc(c.firestore(), 'criadores', ANA), { nome: 'Ana' });
     await setDoc(g(c.firestore()), groupData());
     await setDoc(doc(c.firestore(), 'groups/g1/expenses/e1'), expenseData());
   });
@@ -84,6 +85,26 @@ test('criar grupo exige estar nele e dados válidos', async () => {
   await assertFails(addDoc(col, groupData({ members: [ANA, 'BIA@gmail.com'] })));
   await assertFails(addDoc(col, groupData({ members: ANA })));
   await assertFails(addDoc(col, groupData({ admin: true })));
+});
+
+test('só quem está na lista de criadores cria grupo', async () => {
+  const novo = email => groupData({ members: [email], createdBy: email });
+  await assertFails(addDoc(collection(as(BIA), 'groups'), novo(BIA))); // membro, mas fora da lista
+  await assertFails(addDoc(collection(as(EVA), 'groups'), novo(EVA)));
+  await assertSucceeds(addDoc(collection(as('Ana@Gmail.com'), 'groups'), novo(ANA)));
+  await env.withSecurityRulesDisabled(c => deleteDoc(doc(c.firestore(), 'criadores', ANA)));
+  await assertFails(addDoc(collection(as(ANA), 'groups'), novo(ANA)));
+});
+
+test('lista de criadores: cada um vê só o próprio e-mail e ninguém altera', async () => {
+  await assertSucceeds(getDoc(doc(as(ANA), 'criadores', ANA)));
+  await assertSucceeds(getDoc(doc(as(EVA), 'criadores', EVA)));
+  await assertFails(getDoc(doc(as(EVA), 'criadores', ANA)));
+  await assertFails(getDocs(collection(as(ANA), 'criadores')));
+  await assertFails(setDoc(doc(as(EVA), 'criadores', EVA), { nome: 'Eva' }));
+  await assertFails(setDoc(doc(as(ANA), 'criadores', EVA), { nome: 'Eva' }));
+  await assertFails(deleteDoc(doc(as(ANA), 'criadores', ANA)));
+  await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), 'criadores', ANA)));
 });
 
 test('adicionar e remover pessoa; não a si mesmo; não mudar o resto', async () => {

@@ -10,7 +10,8 @@ let group = null;       // grupo aberto
 let expenses = null;    // null enquanto carrega
 let expensesFailed = false;
 let watchedId = null;   // grupo cujas despesas estão sendo ouvidas
-let stopGroups = () => {}, stopExpenses = () => {};
+let canCreate = false;  // está na lista de quem cria grupos
+let stopGroups = () => {}, stopExpenses = () => {}, stopCanCreate = () => {};
 
 // Rascunho do formulário de despesa: sobrevive a atualizações vindas de outras pessoas.
 let unchecked = new Set();
@@ -141,6 +142,7 @@ function render() {
 }
 
 function renderGroups() {
+  $('group-form').hidden = !canCreate;
   $('groups').replaceChildren(...(groups.length ? groups.map(g => {
     const btn = h('button', { type: 'button', className: 'group' },
       h('strong', {}, g.name),
@@ -153,7 +155,7 @@ function renderGroups() {
       $('balances-title').focus({ preventScroll: true });
     };
     return btn;
-  }) : [h('p', { className: 'empty' }, 'Você ainda não está em nenhum grupo. Crie um ou peça pra alguém adicionar o seu e-mail.')]));
+  }) : [h('p', { className: 'empty' }, `Você ainda não está em nenhum grupo. ${canCreate ? 'Crie um ou peça' : 'Peça'} pra alguém adicionar o seu e-mail.`)]));
 }
 
 /** Mensagem enquanto as despesas não chegaram; null se já dá para desenhar. */
@@ -412,8 +414,9 @@ $('logout').onclick = async () => {
 };
 
 function onUser(email) {
-  stopGroups(); stopExpenses();
-  stopGroups = stopExpenses = () => {};
+  stopGroups(); stopExpenses(); stopCanCreate();
+  stopGroups = stopExpenses = stopCanCreate = () => {};
+  canCreate = false;
   me = email; groups = []; group = null; expenses = null; watchedId = null;
   $('who').textContent = email ?? 'Divida as contas sem briga';
   $('logout').hidden = !email;
@@ -422,6 +425,7 @@ function onUser(email) {
   $('loading').hidden = !email;
   if ($('confirm').open) $('confirm').close('no');
   if (!email) return;
+  stopCanCreate = data.watchCanCreate(email, yes => { canCreate = yes; renderGroups(); });
   stopGroups = data.watchGroups(email, list => {
     $('loading').hidden = true;
     $('home').hidden = false;
