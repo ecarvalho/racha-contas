@@ -398,14 +398,18 @@ $('login').onclick = async () => {
   try {
     await data.login();
   } catch (err) {
-    if (['auth/popup-closed-by-user', 'auth/cancelled-popup-request'].includes(err.code)) return;
+    if (err.code === 'auth/cancelled-popup-request') return; // segundo toque no botão
     console.error(err);
-    $('login-error').textContent = {
+    const reason = {
+      'auth/popup-closed-by-user': 'A janela do Google fechou antes de terminar o login. Tente de novo.',
+      'auth/admin-restricted-operation': 'O cadastro de contas novas está desligado neste app.',
+      'auth/user-disabled': 'Esta conta foi desativada neste app.',
       'auth/popup-blocked': 'O navegador bloqueou a janela do Google. Libere pop-ups para este site e tente de novo.',
       'auth/unauthorized-domain': 'Este endereço não está nos domínios autorizados do Firebase (veja o README).',
       'auth/operation-not-allowed': 'O login com Google não está ativado no Firebase (veja o README).',
       'auth/network-request-failed': 'Sem internet. Tente de novo quando conectar.',
     }[err.code] ?? 'Não deu pra entrar. Tente de novo.';
+    $('login-error').textContent = `${reason} (${err.code ?? err.message})`;
   }
 };
 $('logout').onclick = async () => {
@@ -423,6 +427,7 @@ function onUser(email) {
   $('login-card').hidden = !!email;
   $('home').hidden = true;
   $('loading').hidden = !email;
+  $('loading-text').textContent = 'Carregando…';
   if ($('confirm').open) $('confirm').close('no');
   if (!email) return;
   stopCanCreate = data.watchCanCreate(email, yes => { canCreate = yes; renderGroups(); });
@@ -430,7 +435,12 @@ function onUser(email) {
     $('loading').hidden = true;
     $('home').hidden = false;
     onGroups(list);
-  }, err => { $('loading').hidden = true; toast(explain(err)); });
+  }, err => {
+    // Fica na tela: um aviso passageiro deixaria a página vazia, sem explicação.
+    $('home').hidden = true;
+    $('loading').hidden = false;
+    $('loading-text').textContent = `Não deu pra carregar seus grupos. ${explain(err)} (${err.code})`;
+  });
 }
 
 /* ---------- PWA ---------- */
