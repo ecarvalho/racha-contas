@@ -1,5 +1,5 @@
 // Suba este número a CADA publicação; sem isso os celulares continuam na versão antiga.
-const VERSION = 1;
+const VERSION = 2;
 
 // O prefixo importa: todos os sites em usuario.github.io dividem o mesmo armazenamento.
 const PREFIX = 'racha-contas-';
