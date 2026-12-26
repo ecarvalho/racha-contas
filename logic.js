@@ -6,6 +6,12 @@ const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' 
 export const formatCents = cents => brl.format(cents / 100);
 export const formatPercent = bp => `${(bp / 100).toFixed(2).replace('.', ',')}%`;
 
+/** Quanto falta (ou passa) para a soma das partes fechar no total. */
+export const remainingText = (sum, total, format) =>
+  sum < total ? `Falta: ${format(total - sum)}.`
+    : sum > total ? `Passou: ${format(sum - total)}.`
+      : 'Fechou certinho.';
+
 export const normalizeEmail = email => String(email ?? '').trim().toLowerCase();
 export const isValidEmail = email => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 

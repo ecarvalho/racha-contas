@@ -302,8 +302,9 @@ function renderHelp() {
     const { values } = readShares(m);
     const sum = values && Object.values(values).reduce((a, b) => a + b, 0);
     if (!values) text = 'Confira os números digitados.';
-    else if (m === 'percent') text = `Soma: ${L.formatPercent(sum)} de 100%.`;
-    else text = `Soma: ${L.formatCents(sum)} de ${total ? L.formatCents(total) : 'R$ 0,00'}.`;
+    else if (m === 'percent') text = `Soma: ${L.formatPercent(sum)} de 100%. ${L.remainingText(sum, 10000, L.formatPercent)}`;
+    else if (!total) text = `Soma: ${L.formatCents(sum)} de R$ 0,00.`; // sem o valor da despesa não há restante
+    else text = `Soma: ${L.formatCents(sum)} de ${L.formatCents(total)}. ${L.remainingText(sum, total, L.formatCents)}`;
   }
   $('split-help').textContent = text;
 }

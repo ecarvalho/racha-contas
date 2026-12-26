@@ -54,6 +54,14 @@ test('valor exato: precisa fechar no total', () => {
   assert.deepEqual(L.splitExact(1000, [A, B], { [A]: 999 }), { ok: false, sum: 999 });
 });
 
+test('restante para fechar a divisão', () => {
+  assert.equal(L.remainingText(7000, 10000, L.formatPercent), 'Falta: 30,00%.');
+  assert.equal(L.remainingText(9999, 10000, L.formatPercent), 'Falta: 0,01%.');
+  assert.equal(L.remainingText(11000, 10000, L.formatPercent), 'Passou: 10,00%.');
+  assert.equal(L.remainingText(2500, 10000, L.formatCents), `Falta: ${L.formatCents(7500)}.`);
+  assert.equal(L.remainingText(10000, 10000, L.formatCents), 'Fechou certinho.');
+});
+
 test('saldos do exemplo do protótipo, somando zero', () => {
   const b = L.balances([A, B, C], [
     exp(A, 31240, L.splitEqual(31240, [A, B, C])),
