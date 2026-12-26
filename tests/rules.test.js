@@ -1,10 +1,11 @@
 // Roda contra o emulador do Firestore: npm run test:rules (ver README).
 import test, { before, after, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
 import {
   doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs, addDoc, query, where, orderBy,
-  serverTimestamp, arrayUnion, arrayRemove, writeBatch,
+  serverTimestamp, arrayUnion, arrayRemove, deleteField, writeBatch,
 } from 'firebase/firestore';
 
 const [ANA, BIA, EVA] = ['ana@gmail.com', 'bia@gmail.com', 'eva@gmail.com'];
@@ -161,17 +162,45 @@ test('lançar e excluir despesa', async () => {
   await assertSucceeds(deleteDoc(doc(db, 'groups/g1/expenses/e1')));
 });
 
+const invalid = [
+  { amountCents: 0 }, { amountCents: -5 }, { amountCents: 10.5 }, { amountCents: '10' },
+  { payer: 'x' }, { payer: 5 }, { participants: [] }, { participants: 'x' },
+  { sharesCents: { [ANA]: 1000 } }, { sharesCents: { [ANA]: 1, [BIA]: 1, [EVA]: 1 } },
+  { splitMode: 'outro' }, { date: '02/01/2026' }, { desc: '' }, { createdBy: BIA }, { extra: 1 },
+  { createdAt: new Date(0) },
+];
+
 test('despesa inválida é recusada', async () => {
-  const bad = [
-    { amountCents: 0 }, { amountCents: -5 }, { amountCents: 10.5 }, { amountCents: '10' },
-    { payer: 'x' }, { payer: 5 }, { participants: [] }, { participants: 'x' },
-    { sharesCents: { [ANA]: 1000 } }, { sharesCents: { [ANA]: 1, [BIA]: 1, [EVA]: 1 } },
-    { splitMode: 'outro' }, { date: '02/01/2026' }, { desc: '' }, { createdBy: BIA }, { extra: 1 },
-    { createdAt: new Date(0) },
-  ];
-  await Promise.all(bad.map(x => assertFails(addDoc(exps(as(ANA)), expenseData(x)))));
+  await Promise.all(invalid.map(x => assertFails(addDoc(exps(as(ANA)), expenseData(x)))));
 });
 
-test('despesa não pode ser editada', async () => {
-  await assertFails(updateDoc(doc(as(ANA), 'groups/g1/expenses/e1'), { amountCents: 1 }));
+const e1 = db => doc(db, 'groups/g1/expenses/e1');
+
+test('qualquer membro edita a despesa, e autor e lançamento ficam os originais', async () => {
+  const db = as(BIA); // quem lançou foi a Ana
+  const before = (await getDoc(e1(db))).data();
+  const changes = {
+    desc: 'Feira', amountCents: 900, payer: BIA, participants: [ANA], sharesCents: { [ANA]: 900 },
+    splitMode: 'exact', date: '2026-01-03',
+  };
+  await assertSucceeds(updateDoc(e1(db), changes));
+  assert.deepEqual((await getDoc(e1(db))).data(), { ...before, ...changes });
+  // despesa com quem já saiu do grupo
+  await assertSucceeds(updateDoc(e1(db), { payer: EVA }));
+});
+
+test('editar despesa: recusa dados inválidos e troca de autor ou de lançamento', async () => {
+  const db = as(ANA);
+  await Promise.all([...invalid, { createdAt: serverTimestamp() }].map(x => assertFails(updateDoc(e1(db), x))));
+  await assertFails(updateDoc(e1(as(BIA)), { createdBy: BIA }));
+  await assertFails(updateDoc(e1(db), { desc: deleteField() }));
+});
+
+test('editar despesa: só membro atual, com login e e-mail verificado', async () => {
+  const change = { desc: 'Feira' };
+  await assertFails(updateDoc(e1(as(EVA)), change));
+  await assertFails(updateDoc(e1(as(ANA, false)), change));
+  await assertFails(updateDoc(e1(env.unauthenticatedContext().firestore()), change));
+  await updateDoc(g(as(BIA)), { members: arrayRemove(ANA) });
+  await assertFails(updateDoc(e1(as(ANA)), change)); // lançou, mas saiu do grupo
 });

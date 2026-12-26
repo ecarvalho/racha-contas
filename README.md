@@ -46,12 +46,15 @@ Os e-mails ficam só no seu Firestore, nunca neste repositório. Se a coleção 
 
 **Aumente `VERSION` em `sw.js` a cada publicação**, inclusive ao mudar só o `firebase-config.js`. Sem isso, quem já abriu o app continua na versão antiga. Com a versão nova no ar, o app mostra "Tem versão nova" com o botão **Atualizar**. Se o aviso não aparecer, feche o app por completo e abra de novo.
 
+Se `firestore.rules` mudou, publique as regras no console (passo 5 da seção 1) **antes** de publicar o app. O GitHub Pages não faz isso, e com regras antigas o recurso novo é recusado.
+
 ## 3. Verificação depois de publicar
 
 - [ ] Abrir a URL pública, entrar com Google, criar um grupo e adicionar os outros e-mails.
 - [ ] Entrar com a segunda conta, de um dos adicionados: ela vê o grupo.
 - [ ] Entrar com uma conta de fora: ela não vê nada, nem a opção de criar grupo.
 - [ ] Lançar despesa nos três modos (igual, porcentagem, valor exato) e conferir os saldos.
+- [ ] Editar uma despesa (valor, pagador, divisão) e ver os saldos mudarem.
 - [ ] Tocar em **Acertar** e ver os saldos zerarem.
 - [ ] Instalar no celular (Android/Chrome: menu → Instalar app; iPhone/Safari: Compartilhar → Adicionar à Tela de Início), abrir pelo ícone e **entrar com Google por ali**.
 - [ ] Conferir a tela no modo claro e no escuro do celular.
@@ -59,7 +62,7 @@ Os e-mails ficam só no seu Firestore, nunca neste repositório. Se a coleção 
 ## Bom saber
 
 - O e-mail do membro precisa ser igual ao da conta Google. `joao.silva@gmail.com` e `joaosilva@gmail.com` caem na mesma caixa, mas para o app são pessoas diferentes.
-- Todo membro pode adicionar e remover pessoas e excluir despesas. Só quem criou o grupo pode excluí-lo, e isso apaga as despesas para todos, sem volta.
+- Todo membro pode adicionar e remover pessoas e editar ou excluir qualquer despesa, sem histórico do que mudou. Só quem criou o grupo pode excluí-lo, e isso apaga as despesas para todos, sem volta.
 - As regras conferem acesso e formato, mas não conseguem somar as partes de uma despesa. Essa soma é garantida pelo app.
 - Sem internet o app abre, mas não grava nada.
 - Cotas do Spark: o uso de poucos grupos fica muito abaixo do limite diário. Cloud Functions e Storage não são usados.

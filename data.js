@@ -105,4 +105,6 @@ export async function deleteGroup(groupId) {
 
 export const addExpense = (groupId, expense, me) =>
   addDoc(expensesOf(groupId), { ...expense, createdBy: me, createdAt: serverTimestamp() });
+/** Troca os campos digitados; autor e data de lançamento continuam os originais. */
+export const updateExpense = (groupId, id, expense) => updateDoc(doc(expensesOf(groupId), id), expense);
 export const deleteExpense = (groupId, id) => deleteDoc(doc(expensesOf(groupId), id));

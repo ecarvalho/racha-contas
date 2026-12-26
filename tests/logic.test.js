@@ -106,6 +106,50 @@ test('remover membro não muda o saldo histórico', () => {
   assert.ok(L.settlements(after).some(s => s.from === C));
 });
 
+test('texto de campo volta ao mesmo valor', () => {
+  assert.equal(L.toInput(123456), '1234,56');
+  for (const cents of [1, 10, 31240, L.MAX_CENTS]) assert.equal(L.parseMoney(L.toInput(cents)), cents);
+});
+
+test('editar despesa refaz os saldos com o valor, o pagador e a divisão novos', () => {
+  const other = exp(B, 3000, L.splitEqual(3000, [A, B, C]));
+  const old = { ...exp(A, 9000, L.splitEqual(9000, [A, B, C])), id: 'e1' };
+  const edited = { ...old, payer: B, amountCents: 5000, participants: [A, B], sharesCents: L.splitExact(5000, [A, B], { [A]: 4000, [B]: 1000 }).shares };
+  assert.deepEqual([...L.balances([A, B, C], [old, other]).values()], [5000, -1000, -4000]);
+  assert.deepEqual([...L.balances([A, B, C], [edited, other]).values()], [-5000, 6000, -1000]);
+});
+
+test('porcentagens deduzidas: a versão mais redonda que dá as mesmas partes', () => {
+  const back = (cents, percents) => {
+    const participants = Object.keys(percents);
+    return L.percentsOf({ amountCents: cents, participants, sharesCents: L.splitPercent(cents, participants, percents).shares });
+  };
+  assert.deepEqual(back(1001, { [A]: 7000, [B]: 3000 }), { [A]: 7000, [B]: 3000 });
+  assert.deepEqual(back(31240, { [A]: 3333, [B]: 3333, [C]: 3334 }), { [A]: 3333, [B]: 3333, [C]: 3334 });
+  assert.deepEqual(back(31240, { [A]: 10000, [B]: 0 }), { [A]: 10000, [B]: 0 });
+});
+
+test('editar sem mexer na divisão por % não muda nenhum centavo', () => {
+  const participants = [A, B, C, D];
+  for (let cents = 1; cents < 3000; cents++) {
+    const e = { amountCents: cents, participants, splitMode: 'percent',
+      sharesCents: L.splitPercent(cents, participants, { [A]: 1234, [B]: 3333, [C]: 5433, [D]: 0 }).shares };
+    const percents = L.percentsOf(e);
+    assert.equal(total(percents), 10000);
+    assert.equal(percents[D], 0);
+    assert.deepEqual(L.resplitPercent(e, cents, participants, percents).shares, e.sharesCents);
+  }
+});
+
+test('editar mexendo na divisão por % recalcula e continua exigindo 100%', () => {
+  const e = { amountCents: 1000, participants: [A, B], splitMode: 'percent', sharesCents: { [A]: 700, [B]: 300 } };
+  assert.deepEqual(L.resplitPercent(e, 2000, [A, B], { [A]: 7000, [B]: 3000 }).shares, { [A]: 1400, [B]: 600 });
+  assert.deepEqual(L.resplitPercent(e, 1000, [A, B], { [A]: 5000, [B]: 5000 }).shares, { [A]: 500, [B]: 500 });
+  assert.deepEqual(L.resplitPercent(e, 1000, [A], { [A]: 7000 }), { ok: false, sum: 7000 });
+  // era divisão igual e virou porcentagem
+  assert.deepEqual(L.resplitPercent({ ...e, splitMode: 'equal' }, 1000, [A, B], { [A]: 7000, [B]: 3000 }).shares, { [A]: 700, [B]: 300 });
+});
+
 test('e-mail: normaliza e valida', () => {
   assert.equal(L.normalizeEmail('  Ana@Gmail.COM '), 'ana@gmail.com');
   for (const e of ['ana', 'ana@', 'a b@x.com', 'ana@x', 'a@b@c.com']) assert.equal(L.isValidEmail(e), false, e);

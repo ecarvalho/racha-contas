@@ -69,8 +69,8 @@
         <p class="muted" id="member-help">Escreva o e-mail exatamente como aparece na conta Google dela. A pessoa vê o grupo assim que entrar com ele. Remover alguém não apaga as despesas antigas.</p>
       </section>
 
-      <section class="card">
-        <h2>Nova despesa</h2>
+      <section class="card" id="expense-card">
+        <h2 id="expense-title" tabindex="-1">Nova despesa</h2>
         <form id="expense-form" novalidate>
           <label for="desc">Descrição</label>
           <input id="desc" maxlength="200" autocomplete="off" enterkeyhint="next" placeholder="Ex.: mercado, luz, internet">
@@ -89,7 +89,8 @@
           <div id="split-inputs"></div>
           <p class="muted" id="split-help" aria-live="polite"></p>
           <p class="error" id="expense-error" role="alert"></p>
-          <button class="primary" type="submit">Adicionar despesa</button>
+          <button class="primary" id="expense-submit" type="submit">Adicionar despesa</button>
+          <button class="ghost wide" id="expense-cancel" type="button" hidden>Cancelar edição</button>
         </form>
       </section>
 

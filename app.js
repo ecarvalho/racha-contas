@@ -16,6 +16,8 @@ let stopGroups = () => {}, stopExpenses = () => {}, stopCanCreate = () => {};
 // Rascunho do formulário de despesa: sobrevive a atualizações vindas de outras pessoas.
 let unchecked = new Set();
 let typed = { percent: {}, exact: {} };
+// Despesa em edição: { expense, people }; null quando o formulário lança uma nova.
+let editing = null;
 
 /** Cria elemento. Textos entram como texto, nunca como HTML. */
 function h(tag, props = {}, ...children) {
@@ -116,6 +118,10 @@ function watchCurrent() {
   stopExpenses = data.watchExpenses(id, list => {
     expenses = L.sortExpenses(list);
     expensesFailed = false;
+    if (editing && !currentVersion()) {
+      resetExpenseForm();
+      toast('A despesa que você estava editando foi excluída.');
+    }
     render();
   }, err => {
     explain(err);
@@ -215,22 +221,27 @@ function renderExpenses() {
   $('expenses').replaceChildren(...expenses.map(e => {
     const del = h('button', { type: 'button', className: 'ghost danger', ariaLabel: `Excluir ${e.desc}` }, 'Excluir');
     del.onclick = () => removeExpense(del, e);
+    const edit = h('button', { type: 'button', className: 'ghost', ariaLabel: `Editar ${e.desc}` }, 'Editar');
+    edit.onclick = () => editExpense(e);
     const shares = L.sharesOf(e);
     const date = e.date.split('-').reverse().join('/');
     return h('div', { className: 'row expense' },
       h('div', {}, h('strong', {}, e.desc),
         h('div', { className: 'muted' }, `${nameOf(e.payer, all)} pagou · ${date}${e.pending ? ' · enviando…' : ''}`),
         h('div', { className: 'muted' }, e.participants.map(p => `${nameOf(p, all)} ${L.formatCents(shares[p] ?? 0)}`).join(', '))),
-      h('div', {}, h('div', { className: 'money' }, L.formatCents(e.amountCents)), del));
+      h('div', { className: 'money' }, L.formatCents(e.amountCents)),
+      h('div', {}, edit, del));
   }));
 }
 
 /* ---------- formulário de despesa ---------- */
 
 const mode = () => document.querySelector('[name=mode]:checked').value;
-const chosen = () => group.members.filter(m => !unchecked.has(m));
+const formPeople = () => editing?.people ?? group.members;
+const chosen = () => formPeople().filter(m => !unchecked.has(m));
 
 function resetExpenseForm() {
+  editing = null;
   $('expense-form').reset();
   $('date').value = L.todayISO();
   unchecked = new Set();
@@ -240,15 +251,49 @@ function resetExpenseForm() {
   fieldError('expense-error', '');
 }
 
+/** Abre a despesa no mesmo formulário usado para lançar. */
+function editExpense(e) {
+  resetExpenseForm();
+  // Participantes primeiro e na ordem gravada, para os centavos de sobra ficarem com as
+  // mesmas pessoas. A lista não muda durante a edição: inclui quem já saiu do grupo e
+  // ninguém que entre agora é marcado sem querer.
+  editing = { expense: e, people: [...new Set([...e.participants, e.payer, ...group.members])] };
+  unchecked = new Set(editing.people.filter(p => !e.participants.includes(p)));
+  if (e.splitMode !== 'equal') {
+    const values = e.splitMode === 'percent' ? L.percentsOf(e) : L.sharesOf(e);
+    for (const p of e.participants) typed[e.splitMode][p] = L.toInput(values[p]);
+  }
+  $('desc').value = e.desc;
+  $('amount').value = L.toInput(e.amountCents);
+  $('date').value = e.date;
+  document.querySelector(`[name=mode][value=${e.splitMode}]`).checked = true;
+  renderExpenseForm();
+  $('payer').value = e.payer;
+  $('expense-card').scrollIntoView({ block: 'start' });
+  $('expense-title').focus({ preventScroll: true });
+}
+
+/** A despesa em edição como está agora no grupo; undefined se alguém a excluiu. */
+const currentVersion = () => expenses?.find(e => e.id === editing.expense.id);
+
+const content = e => JSON.stringify([e.desc, e.amountCents, e.payer, e.date, e.splitMode,
+  e.participants.map(p => [p, L.sharesOf(e)[p]])]);
+
 /** Só refaz os controles quando a lista de pessoas ou o modo muda, para não perder o foco. */
 function renderExpenseForm() {
-  const key = JSON.stringify([group.id, group.members, group.members.map(m => nameOf(m))]);
+  $('expense-title').textContent = editing ? 'Editar despesa' : 'Nova despesa';
+  $('expense-cancel').hidden = !editing;
+  const submit = $('expense-submit');
+  if (!submit.disabled) submit.textContent = editing ? 'Salvar alterações' : 'Adicionar despesa'; // senão, "Salvando…"
+
+  const people = formPeople();
+  const key = JSON.stringify([group.id, people, people.map(m => nameOf(m))]);
   if ($('people').dataset.key !== key) {
     $('people').dataset.key = key;
     const payer = $('payer').value || me;
-    $('payer').replaceChildren(...group.members.map(m => h('option', { value: m }, nameOf(m))));
-    $('payer').value = group.members.includes(payer) ? payer : me;
-    $('people').replaceChildren(...group.members.map(m => {
+    $('payer').replaceChildren(...people.map(m => h('option', { value: m }, nameOf(m))));
+    $('payer').value = people.includes(payer) ? payer : me;
+    $('people').replaceChildren(...people.map(m => {
       const box = h('input', { type: 'checkbox', checked: !unchecked.has(m) });
       box.onchange = () => { box.checked ? unchecked.delete(m) : unchecked.add(m); renderSplit(); };
       return h('label', { className: 'chip' }, box, h('span', {}, nameOf(m)));
@@ -266,7 +311,7 @@ function renderSplit() {
     $('split-inputs').replaceChildren(...(m === 'equal' ? [] : people.flatMap((p, i) => {
       const input = h('input', {
         id: `share-${i}`, inputMode: 'decimal', autocomplete: 'off', value: typed[m][p] ?? '',
-        placeholder: m === 'percent' ? L.formatPercent(hint[p]).replace('%', '') : '0,00',
+        placeholder: m === 'percent' ? L.toInput(hint[p]) : '0,00',
       });
       input.dataset.person = p;
       input.oninput = () => { typed[m][p] = input.value; renderHelp(); };
@@ -388,7 +433,9 @@ $('expense-form').onsubmit = async e => {
   else {
     const { values, bad } = readShares(splitMode);
     if (bad) return fail('Confira este número. Use até duas casas decimais.', bad);
-    const r = (splitMode === 'percent' ? L.splitPercent : L.splitExact)(amountCents, participants, values);
+    const r = splitMode === 'exact' ? L.splitExact(amountCents, participants, values)
+      : editing ? L.resplitPercent(editing.expense, amountCents, participants, values)
+        : L.splitPercent(amountCents, participants, values);
     if (!r.ok) return fail(splitMode === 'percent'
       ? `As porcentagens somam ${L.formatPercent(r.sum)}. Precisa fechar em 100%.`
       : `Os valores somam ${L.formatCents(r.sum)}. Precisa fechar em ${L.formatCents(amountCents)}.`,
@@ -396,13 +443,21 @@ $('expense-form').onsubmit = async e => {
     sharesCents = r.shares;
   }
   fail('');
-  const { id } = group;
+  const { id } = group, edited = editing;
   const expense = { desc, amountCents, payer: $('payer').value, participants, sharesCents, splitMode, date };
-  if (await run(e.submitter, () => data.addExpense(id, expense, me))) {
-    if (group?.id === id) { resetExpenseForm(); renderExpenseForm(); }
-    toast('Despesa adicionada.');
-  }
+  if (edited && expenses && content(currentVersion()) !== content(edited.expense)
+    && !await ask('Salvar por cima?', 'Outra pessoa mudou esta despesa enquanto você editava. As mudanças dela serão substituídas pelas suas.', 'Salvar as minhas')) return;
+  // Enquanto a pergunta estava aberta, a despesa pode ter sido excluída.
+  if (editing !== edited) return;
+  const saved = await run($('expense-submit'), () => (edited
+    ? data.updateExpense(id, edited.expense.id, expense)
+    : data.addExpense(id, expense, me)));
+  // Se a pessoa já abriu outra despesa ou outro grupo, o formulário novo fica como está.
+  if (saved && group?.id === id && editing === edited) resetExpenseForm();
+  if (group) renderExpenseForm();
+  if (saved) toast(edited ? 'Despesa atualizada.' : 'Despesa adicionada.');
 };
+$('expense-cancel').onclick = () => { resetExpenseForm(); renderExpenseForm(); };
 $('amount').oninput = renderHelp;
 $('modes').onchange = renderSplit;
 

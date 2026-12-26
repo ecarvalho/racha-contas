@@ -4,7 +4,9 @@ export const MAX_CENTS = 10_000_000_000; // R$ 100.000.000,00 (mesmo teto das re
 
 const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 export const formatCents = cents => brl.format(cents / 100);
-export const formatPercent = bp => `${(bp / 100).toFixed(2).replace('.', ',')}%`;
+/** Centésimos → texto de campo, sem símbolo nem milhar: 31240 → "312,40". */
+export const toInput = hundredths => (hundredths / 100).toFixed(2).replace('.', ',');
+export const formatPercent = bp => `${toInput(bp)}%`;
 
 export const normalizeEmail = email => String(email ?? '').trim().toLowerCase();
 export const isValidEmail = email => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
@@ -55,6 +57,41 @@ export function splitExact(total, participants, values) {
 }
 
 export const sharesOf = e => e.sharesCents ?? splitEqual(e.amountCents, e.participants);
+
+/**
+ * Porcentagens de uma despesa já lançada. Só os centavos ficam gravados, então elas são
+ * deduzidas: vale a versão mais redonda (inteira, 1 ou 2 casas) que dá as mesmas partes.
+ * Em valores baixos pode não haver nenhuma; aí vem a mais próxima. Sempre soma 100%.
+ */
+export function percentsOf(e) {
+  const shares = sharesOf(e);
+  let percents;
+  for (const step of [100, 10, 1]) {
+    const units = 10000 / step;
+    const parts = e.participants.map(p => {
+      const exact = shares[p] * units;
+      return { p, n: Math.floor(exact / e.amountCents), rest: exact % e.amountCents };
+    });
+    let missing = units - sum(parts.map(x => x.n));
+    for (const x of [...parts].sort((a, b) => b.rest - a.rest)) if (missing > 0) { x.n++; missing--; }
+    percents = Object.fromEntries(parts.map(x => [x.p, x.n * step]));
+    const again = splitPercent(e.amountCents, e.participants, percents).shares;
+    if (e.participants.every(p => again[p] === shares[p])) break;
+  }
+  return percents;
+}
+
+/**
+ * splitPercent para uma despesa em edição. Se a divisão não foi mexida, devolve as partes
+ * gravadas: corrigir só a descrição nunca pode mudar um centavo dos saldos.
+ */
+export function resplitPercent(e, total, participants, percents) {
+  const old = percentsOf(e);
+  const same = e.splitMode === 'percent' && total === e.amountCents
+    && participants.length === e.participants.length
+    && participants.every(p => percents[p] === old[p]);
+  return same ? { ok: true, sum: 10000, shares: sharesOf(e) } : splitPercent(total, participants, percents);
+}
 
 /**
  * Saldo em centavos por e-mail (pagou − devia). Inclui quem já saiu do grupo

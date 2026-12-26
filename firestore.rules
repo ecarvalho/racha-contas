@@ -85,8 +85,12 @@ service cloud.firestore {
           && validExpense(request.resource.data)
           && request.resource.data.createdBy == me()
           && request.resource.data.createdAt == request.time;
-
-        // Editar despesa: fora desta versão, então negado.
+        // Qualquer membro edita, como na exclusão. O resultado precisa ser uma despesa
+        // válida, e autor e data de lançamento não mudam.
+        allow update: if isMember()
+          && validExpense(request.resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['desc', 'amountCents', 'payer', 'participants', 'sharesCents', 'splitMode', 'date']);
       }
     }
   }
