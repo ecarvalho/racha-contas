@@ -8,6 +8,12 @@ export const formatCents = cents => brl.format(cents / 100);
 export const toInput = hundredths => (hundredths / 100).toFixed(2).replace('.', ',');
 export const formatPercent = bp => `${toInput(bp)}%`;
 
+/** Quanto falta (ou passa) para a soma das partes fechar no total. */
+export const remainingText = (sum, total, format) =>
+  sum < total ? `Falta: ${format(total - sum)}.`
+    : sum > total ? `Passou: ${format(sum - total)}.`
+      : 'Fechou certinho.';
+
 export const normalizeEmail = email => String(email ?? '').trim().toLowerCase();
 export const isValidEmail = email => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 
